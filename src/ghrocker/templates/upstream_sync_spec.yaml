@@ -1,0 +1,28 @@
+# Tracks the upstream GitHub Pages build environment (actions/jekyll-build-pages + github/pages-gem)
+# that ghrocker's generated base Dockerfile (generate_ghrocker_dockerfile) is aligned with.
+# See UPSTREAM_SYNC.md for the migration workflow and agent update instructions.
+
+upstream:
+  repository: actions/jekyll-build-pages
+  ref: main
+  last_verified_release: v1.0.13
+  dockerfile_url: https://raw.githubusercontent.com/actions/jekyll-build-pages/main/Dockerfile
+  gemfile_url: https://raw.githubusercontent.com/actions/jekyll-build-pages/main/Gemfile
+  pages_gem_dependencies_url_template: https://raw.githubusercontent.com/github/pages-gem/v{github_pages_version}/lib/github-pages/dependencies.rb
+  pages_gem_dependencies_fallback_url: https://raw.githubusercontent.com/github/pages-gem/master/lib/github-pages/dependencies.rb
+
+runtime:
+  ruby_major_minor: "3.3"
+  debian_suite: "bookworm"
+  locale: "en_US.UTF-8"
+
+versions:
+  github-pages_min: 232
+  jekyll_major_minor: "3.10"
+  liquid_major_minor: "4.0"
+  kramdown_major: 2
+  jekyll-sass-converter_major: 1
+  rouge_major: 3
+  mercenary_major_minor: "0.3"
+  jekyll-include-cache_major_minor: "0.2"
+  jekyll-octicons_major: 14

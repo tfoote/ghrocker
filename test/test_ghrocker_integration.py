@@ -16,6 +16,11 @@ from rocker.core import DependencyMissing, get_docker_client
 
 from ghrocker.ghpages_extension import DEFAULT_PREBUILT_IMAGE, DEVELOP_BASE_IMAGE
 from ghrocker.ghrocker import generate_dockerfile
+from ghrocker.upstream_sync import (
+    check_resolved_gems_against_spec,
+    load_sync_spec,
+    parse_gemfile_lock_specs,
+)
 
 
 def _docker_available():
@@ -78,6 +83,34 @@ def _free_local_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(('127.0.0.1', 0))
         return sock.getsockname()[1]
+
+
+def test_built_image_component_versions_match_upstream_spec():
+    """Confirm built base image's Ruby and resolved Gemfile.lock versions match upstream spec."""
+    spec = load_sync_spec()
+    ruby_res = subprocess.run(
+        ['docker', 'run', '--rm', '--network', 'none', DEFAULT_PREBUILT_IMAGE, 'ruby', '-e', 'puts RUBY_VERSION'],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    lock_res = subprocess.run(
+        ['docker', 'run', '--rm', '--network', 'none', DEFAULT_PREBUILT_IMAGE, 'cat', '/opt/ghrocker/Gemfile.lock'],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    ruby_ver = ruby_res.stdout.strip()
+    gem_versions = parse_gemfile_lock_specs(lock_res.stdout)
+    errors = check_resolved_gems_against_spec(
+        spec,
+        ruby_version=ruby_ver,
+        gem_versions=gem_versions,
+        label=DEFAULT_PREBUILT_IMAGE,
+        strict=False,
+    )
+    assert errors == [], '\n'.join(errors)
 
 
 def test_exact_version_enforcement_ignores_repo_gemfile(tmp_path):

@@ -1,6 +1,7 @@
 import shlex
 import subprocess
 from unittest import mock
+import urllib.error
 
 import pytest
 from rocker.core import DockerImageGenerator
@@ -17,6 +18,46 @@ from ghrocker.ghpages_extension import (
     resolve_repo_nwo,
 )
 from ghrocker.ghrocker import build_jekyll_command, main
+from ghrocker.upstream_sync import (
+    check_spec_matches_base_dockerfile,
+    check_upstream_against_spec,
+    fetch_upstream_files,
+    load_base_dockerfile,
+    load_sync_spec,
+)
+
+
+SAMPLE_UPSTREAM_DOCKERFILE = """\
+ARG RUBY_VERSION=3.3
+FROM ruby:$RUBY_VERSION-slim
+
+RUN apt-get update && apt-get install -y build-essential git locales nodejs
+COPY Gemfile Gemfile
+RUN bundle install
+ENTRYPOINT ["/entrypoint.sh"]
+"""
+
+SAMPLE_UPSTREAM_GEMFILE = """\
+source "https://rubygems.org"
+gem "github-pages", "= 232"
+gem "jekyll-include-cache", "= 0.2.1"
+gem "jekyll-octicons", "~> 14.2"
+"""
+
+SAMPLE_PAGES_GEM_DEPENDENCIES_RB = """\
+module GitHubPages
+  class Dependencies
+    VERSIONS = {
+      "jekyll" => "3.10.0",
+      "jekyll-sass-converter" => "1.5.2",
+      "kramdown" => "2.4.0",
+      "liquid" => "4.0.4",
+      "rouge" => "3.30.0",
+      "jekyll-include-cache" => "0.2.1",
+    }.freeze
+  end
+end
+"""
 
 
 class TestBaseDockerfileAndSnippet:
@@ -46,6 +87,72 @@ class TestBaseDockerfileAndSnippet:
 
     def test_prebuilt_mode_snippet_is_empty(self):
         assert GHPages().get_snippet({'develop': False}) == ''
+
+
+class TestUpstreamSync:
+    def test_generated_base_dockerfile_matches_upstream_sync_spec(self):
+        spec = load_sync_spec()
+        base_df = load_base_dockerfile()
+        assert check_spec_matches_base_dockerfile(spec, base_df) == []
+
+    def test_matching_upstream_files_pass_major_and_strict_checks(self):
+        spec = load_sync_spec()
+        assert (
+            check_upstream_against_spec(
+                spec,
+                SAMPLE_UPSTREAM_DOCKERFILE,
+                SAMPLE_UPSTREAM_GEMFILE,
+                SAMPLE_PAGES_GEM_DEPENDENCIES_RB,
+                strict=True,
+            )
+            == []
+        )
+
+    def test_detects_major_and_minor_version_drift_from_upstream(self):
+        spec = load_sync_spec()
+        drifted_df = SAMPLE_UPSTREAM_DOCKERFILE.replace('RUBY_VERSION=3.3', 'RUBY_VERSION=3.4')
+        drifted_gf = SAMPLE_UPSTREAM_GEMFILE.replace('"= 232"', '"= 240"')
+        drifted_deps = (
+            SAMPLE_PAGES_GEM_DEPENDENCIES_RB.replace('"3.10.0"', '"4.4.1"')
+            .replace('"4.0.4"', '"5.1.0"')
+            .replace('"1.5.2"', '"3.0.0"')
+        )
+
+        errors = check_upstream_against_spec(
+            spec,
+            drifted_df,
+            drifted_gf,
+            drifted_deps,
+            strict=True,
+        )
+        joined = '\n'.join(errors)
+        assert 'Ruby major.minor' in joined
+        assert 'jekyll major.minor' in joined
+        assert 'liquid major.minor' in joined
+        assert 'jekyll-sass-converter major' in joined
+        assert 'github-pages is 240' in joined
+
+    def test_live_upstream_major_versions_match_spec_when_online(self):
+        """Confirm major/minor versions match live actions/jekyll-build-pages when reachable."""
+        spec = load_sync_spec()
+        try:
+            up_df, up_gf, up_deps = fetch_upstream_files(spec=spec, timeout=5.0)
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            pytest.skip(f'Network unavailable for live upstream sync check: {exc}')
+
+        errors = check_upstream_against_spec(
+            spec,
+            up_df,
+            up_gf,
+            up_deps,
+            strict=False,
+        )
+        assert errors == [], (
+            'Major/minor version drift detected against upstream actions/jekyll-build-pages '
+            '(see UPSTREAM_SYNC.md):\n' + '\n'.join(errors)
+        )
 
 
 class TestRepoNwoResolution:

@@ -35,6 +35,10 @@ Opt out of the isolated `github-pages` bundle and use a repository's custom `Gem
 
     ghrocker --use-repo-gemfile PATH_TO_GH_PAGES_REPOSITORY
 
+## Upstream Synchronization
+
+See [`UPSTREAM_SYNC.md`](UPSTREAM_SYNC.md) for the specification, drift check (`python3 scripts/check_upstream_sync.py`), and migration instructions for keeping `ghrocker`'s base image synchronized with upstream `actions/jekyll-build-pages`.
+
 ## Releasing to PyPI
 
 Publishing `ghrocker` to PyPI is automated via GitHub Actions using [PyPI Trusted Publishing (OIDC)](https://docs.pypi.org/trusted-publishers/), eliminating the need for manually managed API tokens.
