@@ -2,5 +2,10 @@ src/ghrocker.egg-info/*
 build
 dist
 *__pycache__*
+.pytest_cache
+Dockerfile.ghrocker
 test/test_site/_site
+test/test_site/.sass-cache
+test/test_site/.jekyll-cache
+test/test_site/.jekyll-metadata
 test/test_site/Gemfile.lock

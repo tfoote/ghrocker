@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools", "wheel"]
+requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -10,7 +10,7 @@ authors = [
 ]
 description = "A rocker extension to locally test github pages."
 readme = "README.md"
-requires-python = ">=3.6"  # Adjust as needed
+requires-python = ">=3.8"
 license = { text = "Apache 2.0" }
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -19,6 +19,7 @@ classifiers = [
 ]
 dependencies = [
     "empy",
+    "pyyaml",
     "rocker>=0.2.13",
 ]
 
@@ -40,5 +41,5 @@ ghpages = "ghrocker.ghpages_extension:GHPages"
 [tool.setuptools]
 packages = ["ghrocker"]
 package-dir = {"" = "src"}
-package-data = {"ghrocker" = ["templates/*.em"]}
+package-data = {"ghrocker" = ["templates/*.em", "templates/*.yaml"]}
 zip-safe = false

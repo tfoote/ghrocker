@@ -1,4 +1,3 @@
-import os
 import pwd
 from unittest.mock import MagicMock, patch
 
@@ -26,8 +25,9 @@ def test_generate_dockerfile_excludes_user(tmp_path, monkeypatch):
     assert ret == 0
 
     dockerfile_content = (tmp_path / 'Dockerfile.ghrocker').read_text()
-    assert 'FROM ruby:3.1-bookworm' in dockerfile_content
-    assert 'RUN gem install jekyll' in dockerfile_content
+    assert 'FROM ruby:3.3-slim-bookworm' in dockerfile_content
+    assert 'gem "github-pages"' in dockerfile_content
+    assert 'gem install jekyll' not in dockerfile_content
     assert 'Snippet from extension [user]' not in dockerfile_content
     assert 'useradd' not in dockerfile_content
 
@@ -62,11 +62,12 @@ def test_prebuilt_image_with_two_different_user_ids():
     # Both use the prebuilt image as base and do not reinstall gems
     for dig in (dig_user_one, dig_user_two):
         assert 'FROM ghcr.io/tfoote/ghrocker/ghrocker:latest' in dig.dockerfile
-        assert 'RUN gem install jekyll' not in dig.dockerfile
-        docker_cmd = dig.generate_docker_cmd(command='jekyll build -V --trace')
+        assert 'bundle install' not in dig.dockerfile
+        assert 'gem install jekyll' not in dig.dockerfile
+        docker_cmd = dig.generate_docker_cmd(command='bundle exec github-pages build --verbose --trace')
         assert '-w /tmp/jekyll' in docker_cmd
         assert ':/tmp/jekyll' in docker_cmd
-        assert '-e JEKYLL_NO_BUNDLER_REQUIRE=true' in docker_cmd
+        assert 'PAGES_REPO_NWO=' in docker_cmd
 
     # First invocation layers UID 1001 (user_one) onto the prebuilt image
     assert '--uid "1001"' in dig_user_one.dockerfile
@@ -101,12 +102,13 @@ def test_develop_mode_includes_ghpages_and_user():
 
     assert len(captured_digs) == 1
     dig = captured_digs[0]
-    assert 'FROM ruby:3.1-bookworm' in dig.dockerfile
-    assert 'RUN gem install jekyll' in dig.dockerfile
+    assert 'FROM ruby:3.3-slim-bookworm' in dig.dockerfile
+    assert 'BUNDLE_GEMFILE=/opt/ghrocker/Gemfile bundle install' in dig.dockerfile
+    assert 'gem install jekyll' not in dig.dockerfile
     assert '--uid "1000"' in dig.dockerfile
     assert 'USER dev_user' in dig.dockerfile
-    docker_cmd = dig.generate_docker_cmd(command='jekyll build -V --trace')
-    assert '-e JEKYLL_NO_BUNDLER_REQUIRE=true' not in docker_cmd
+    docker_cmd = dig.generate_docker_cmd(command='bundle exec github-pages build --verbose --trace')
+    assert 'PAGES_REPO_NWO=' in docker_cmd
 
 
 @pytest.fixture
@@ -124,7 +126,7 @@ def test_default_mode(mock_dig):
     assert ret == 0
     assert mock_dig.run.called
     kwargs = mock_dig.run.call_args[1]
-    assert kwargs['command'] == 'jekyll serve -w'
+    assert kwargs['command'] == 'bundle exec ruby -rgithub-pages -S jekyll serve --safe -w'
     assert kwargs.get('network') == 'host'
     assert kwargs['build_only'] is False
     assert kwargs['serve_only'] is False
@@ -135,7 +137,10 @@ def test_default_mode_with_baseurl(mock_dig):
     assert ret == 0
     assert mock_dig.run.called
     kwargs = mock_dig.run.call_args[1]
-    assert kwargs['command'] == "jekyll serve -w --baseurl='/blog' -d /tmp/aliased_site"
+    assert (
+        kwargs['command']
+        == 'bundle exec ruby -rgithub-pages -S jekyll serve --safe -w --baseurl=/blog -d /tmp/aliased_site'
+    )
 
 
 def test_build_only_mode(mock_dig):
@@ -143,7 +148,7 @@ def test_build_only_mode(mock_dig):
     assert ret == 0
     assert mock_dig.run.called
     kwargs = mock_dig.run.call_args[1]
-    assert kwargs['command'] == 'jekyll build -V --trace'
+    assert kwargs['command'] == 'bundle exec github-pages build --verbose --trace'
     assert 'network' not in kwargs
     assert kwargs['build_only'] is True
     assert kwargs['serve_only'] is False
@@ -154,7 +159,7 @@ def test_build_alias_mode(mock_dig):
     assert ret == 0
     assert mock_dig.run.called
     kwargs = mock_dig.run.call_args[1]
-    assert kwargs['command'] == 'jekyll build -V --trace'
+    assert kwargs['command'] == 'bundle exec github-pages build --verbose --trace'
     assert 'network' not in kwargs
     assert kwargs['build_only'] is True
 
@@ -164,7 +169,10 @@ def test_serve_only_mode(mock_dig):
     assert ret == 0
     assert mock_dig.run.called
     kwargs = mock_dig.run.call_args[1]
-    assert kwargs['command'] == 'jekyll serve --skip-initial-build --no-watch'
+    assert (
+        kwargs['command']
+        == 'bundle exec ruby -rgithub-pages -S jekyll serve --safe --skip-initial-build --no-watch'
+    )
     assert kwargs.get('network') == 'host'
     assert kwargs['serve_only'] is True
     assert kwargs['build_only'] is False
@@ -175,7 +183,11 @@ def test_serve_only_mode_with_baseurl(mock_dig):
     assert ret == 0
     assert mock_dig.run.called
     kwargs = mock_dig.run.call_args[1]
-    assert kwargs['command'] == "jekyll serve --skip-initial-build --no-watch --baseurl='/blog' -d /tmp/aliased_site"
+    assert (
+        kwargs['command']
+        == 'bundle exec ruby -rgithub-pages -S jekyll serve --safe --skip-initial-build --no-watch '
+        '--baseurl=/blog -d /tmp/aliased_site'
+    )
 
 
 def test_config_option(mock_dig):
@@ -183,7 +195,11 @@ def test_config_option(mock_dig):
     assert ret == 0
     assert mock_dig.run.called
     kwargs = mock_dig.run.call_args[1]
-    assert kwargs['command'] == 'jekyll serve --skip-initial-build --no-watch --config=_config.yml,_config_dev.yml'
+    assert (
+        kwargs['command']
+        == 'bundle exec ruby -rgithub-pages -S jekyll serve --safe --skip-initial-build --no-watch '
+        '--config=_config.yml,_config_dev.yml'
+    )
 
 
 def test_incompatible_build_and_serve_only(mock_dig):

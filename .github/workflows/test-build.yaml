@@ -4,9 +4,9 @@ jobs:
   Unit-Tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Setup Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.x'
       - name: Install dependencies
@@ -14,17 +14,20 @@ jobs:
           python -m pip install --upgrade pip
       - name: Install ghrocker with test dependencies
         run: |
-          pip install .[test]
+          pip install ".[test]"
+      - name: Verify upstream major-version sync
+        run: |
+          python scripts/check_upstream_sync.py
       - name: Run unit tests
         run: |
-          pytest -v
+          pytest -v test/test_ghrocker.py test/test_ghpages_unit.py
 
   Test_Local-Build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Setup Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.x'
       - name: Install dependencies
@@ -36,20 +39,28 @@ jobs:
       - name: Test local build
         run: |
           ghrocker --build --develop -- test/test_site
+
   Test-Prebuilt:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Setup Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.x'
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-      - name: Install ghrocker
+      - name: Install ghrocker with test dependencies
         run: |
-          pip install .
+          pip install ".[test]"
+      - name: Build prebuilt image from generated Dockerfile
+        run: |
+          generate_ghrocker_dockerfile
+          docker build -f Dockerfile.ghrocker -t ghcr.io/tfoote/ghrocker/ghrocker:latest .
+      - name: Run Docker integration tests
+        run: |
+          pytest -v test/test_ghrocker_integration.py
       - name: Test prebuilt as default user
         run: |
           ghrocker --build -- test/test_site
@@ -65,9 +76,9 @@ jobs:
   dockerfile-generation:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Setup Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.x'
       - name: Install dependencies

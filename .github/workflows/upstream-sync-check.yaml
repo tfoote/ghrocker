@@ -1,0 +1,72 @@
+name: Check Upstream GitHub Pages Sync
+
+on:
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install ghrocker
+        run: |
+          pip install .
+
+      - name: Check sync against actions/jekyll-build-pages
+        id: sync
+        run: |
+          python scripts/check_upstream_sync.py --strict 2>&1 | tee /tmp/upstream_sync_report.txt
+
+      - name: Open or update drift issue on failure
+        if: failure() && github.event_name == 'schedule'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.existsSync('/tmp/upstream_sync_report.txt')
+              ? fs.readFileSync('/tmp/upstream_sync_report.txt', 'utf8')
+              : 'scripts/check_upstream_sync.py --strict exited with non-zero status.';
+            const title = 'Upstream actions/jekyll-build-pages version drift detected';
+            const body = [
+              'Automated weekly check detected version drift between `actions/jekyll-build-pages` and `ghrocker`:',
+              '',
+              '```text',
+              report.trim(),
+              '```',
+              '',
+              'Follow the migration and agent instructions in [`UPSTREAM_SYNC.md`](../blob/main/UPSTREAM_SYNC.md) to update `src/ghrocker/templates/ghpages_snippet.Dockerfile.em`, `DEVELOP_BASE_IMAGE`, and `src/ghrocker/templates/upstream_sync_spec.yaml`.'
+            ].join('\n');
+
+            const { data: existing } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 50,
+            });
+            const match = existing.find((i) => i.title === title);
+            if (match) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: match.number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              });
+            }
