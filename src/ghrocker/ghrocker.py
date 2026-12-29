@@ -27,6 +27,8 @@ def main(argv=None):
         help='Build the site and exit without serving')
     parser.add_argument('--serve-only', action='store_true',
         help='Serve the pre-built site without initial rebuild or file watching')
+    parser.add_argument('--future', action='store_true',
+        help='Include future-dated posts and collection documents when building the site')
     parser.add_argument('--debug-inside', action='store_true')
     # TODO(tfoote) add verbose parser.add_argument('--verbose', action='store_true')
 
@@ -45,6 +47,9 @@ def main(argv=None):
     if args.build_only and args.serve_only:
         parser.error("build-only and serve-only options are incompatible")
 
+    if args.future and args.serve_only:
+        parser.error("--future requires a build and cannot be used with --serve-only")
+
     if args.build_only:
         args_dict['command'] = 'jekyll build -V --trace'
         del args_dict['network']
@@ -58,6 +63,9 @@ def main(argv=None):
         if args.baseurl is not None:
             # Don't output to the default location if generating using a modified baseurl
             args_dict['command'] += ' --baseurl=\'{baseurl}\' -d /tmp/aliased_site'.format(**args_dict)
+
+    if args.future:
+        args_dict['command'] += ' --future'
 
     if args.config:
         config_args = ','.join(args.config[0])
