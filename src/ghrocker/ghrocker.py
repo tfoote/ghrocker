@@ -1,10 +1,34 @@
 import argparse
 import os
 import shlex
+import sys
 
 from rocker.core import DockerImageGenerator
 from rocker.core import get_rocker_version
 from rocker.core import RockerExtensionManager
+
+
+def _warn_about_symlinks(directory):
+    """Check the source tree without following linked directories."""
+    for root, dirs, files in os.walk(directory):
+        if '.git' in dirs:
+            dirs.remove('.git')
+        for name in dirs + files:
+            path = os.path.join(root, name)
+            if not os.path.islink(path):
+                continue
+            try:
+                target = os.readlink(path)
+            except OSError:
+                # The link may have disappeared since the directory was read.
+                continue
+            link = os.path.relpath(path, directory)
+            if not os.path.exists(path):
+                print(f'Warning: Broken symlink: {link} -> {target}', file=sys.stderr)
+            elif (os.path.isabs(target) or
+                  os.path.commonpath([directory, os.path.realpath(path)]) != directory):
+                print(f'Warning: Symlink may not resolve when mounted at /tmp/jekyll: '
+                      f'{link} -> {target}', file=sys.stderr)
 
 
 def main(argv=None):
@@ -44,6 +68,9 @@ def main(argv=None):
 
     if args.build_only and args.serve_only:
         parser.error("build-only and serve-only options are incompatible")
+
+    if not args.serve_only and not args.debug_inside:
+        _warn_about_symlinks(os.path.realpath(args.directory))
 
     if args.build_only:
         args_dict['command'] = 'jekyll build -V --trace'

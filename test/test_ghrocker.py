@@ -119,6 +119,46 @@ def mock_dig():
         yield instance
 
 
+def test_broken_symlinks_warn_without_stopping_build(mock_dig, tmp_path, capsys):
+    posts = tmp_path / 'posts'
+    posts.mkdir()
+    (posts / 'draft').symlink_to('missing.md')
+    (posts / 'loop').symlink_to('loop')
+
+    assert main([str(tmp_path), '--build-only']) == 0
+    err = capsys.readouterr().err
+    assert 'Broken symlink: posts/draft -> missing.md' in err
+    assert 'Broken symlink: posts/loop -> loop' in err
+    assert mock_dig.run.called
+
+
+def test_symlinks_outside_mount(mock_dig, tmp_path, capsys):
+    site = tmp_path / 'site'
+    site.mkdir()
+    shared = tmp_path / 'shared'
+    shared.mkdir()
+    (shared / 'broken').symlink_to('missing')
+    (site / 'assets').symlink_to('../shared', target_is_directory=True)
+    (site / 'index.md').touch()
+    (site / 'absolute').symlink_to(site / 'index.md')
+    (site / 'relative').symlink_to('index.md')
+
+    assert main([str(site)]) == 0
+    err = capsys.readouterr().err
+    assert 'assets -> ../shared' in err
+    assert 'absolute -> ' in err
+    assert '/tmp/jekyll' in err
+    assert 'relative -> ' not in err
+    assert 'broken -> ' not in err
+
+
+@pytest.mark.parametrize('mode', ['--serve-only', '--debug-inside'])
+def test_skip_symlink_check_without_build(mock_dig, tmp_path, capsys, mode):
+    (tmp_path / 'draft').symlink_to('missing.md')
+    assert main([str(tmp_path), mode]) == 0
+    assert 'draft -> missing.md' not in capsys.readouterr().err
+
+
 def test_default_mode(mock_dig):
     ret = main(['test/test_site'])
     assert ret == 0
