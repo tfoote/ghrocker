@@ -138,6 +138,24 @@ def test_default_mode_with_baseurl(mock_dig):
     assert kwargs['command'] == "jekyll serve -w --baseurl='/blog' -d /tmp/aliased_site"
 
 
+@pytest.mark.parametrize('options, command', [
+    ([], 'jekyll serve -w --future'),
+    (['--build'], 'jekyll build -V --trace --future'),
+    (['--build-only', '--config', '_config.yml'],
+     'jekyll build -V --trace --future --config=_config.yml'),
+])
+def test_future_posts(mock_dig, options, command):
+    assert main(['test/test_site', '--future'] + options) == 0
+    assert mock_dig.run.call_args[1]['command'] == command
+
+
+def test_future_requires_a_build(mock_dig, capsys):
+    with pytest.raises(SystemExit):
+        main(['test/test_site', '--serve-only', '--future'])
+    assert '--future requires a build' in capsys.readouterr().err
+    mock_dig.build.assert_not_called()
+
+
 def test_build_only_mode(mock_dig):
     ret = main(['test/test_site', '--build-only'])
     assert ret == 0

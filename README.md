@@ -16,6 +16,13 @@ Or launch it via:
 
     sensible-browser http://localhost:4000
 
+To preview future-dated posts and collection documents, pass Jekyll's `--future` flag.
+
+    ghrocker --future PATH_TO_GH_PAGES_REPOSITORY
+
+You can also use `--future` with `--build-only` (or `--build`). It cannot be used
+with `--serve-only`, which serves an existing build without rendering the site.
+
 ## Releasing to PyPI
 
 Publishing `ghrocker` to PyPI is automated via GitHub Actions using [PyPI Trusted Publishing (OIDC)](https://docs.pypi.org/trusted-publishers/), eliminating the need for manually managed API tokens.
